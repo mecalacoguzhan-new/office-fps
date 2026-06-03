@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OfficeFPS</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0f; color: #fff; font-family: 'Courier New', monospace; overflow: hidden; }
+
+  #lobby {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: #0a0a0f;
+    z-index: 100;
+  }
+  .lobby-box {
+    background: #111118;
+    border: 1px solid #333;
+    padding: 40px;
+    min-width: 380px;
+    text-align: center;
+  }
+  .lobby-box h1 {
+    font-size: 32px;
+    letter-spacing: 6px;
+    color: #ff4444;
+    margin-bottom: 6px;
+  }
+  .lobby-box p.sub {
+    color: #555; font-size: 11px; letter-spacing: 3px;
+    margin-bottom: 32px;
+  }
+  .lobby-box input {
+    width: 100%; padding: 10px 14px;
+    background: #0a0a0f; border: 1px solid #333;
+    color: #fff; font-family: inherit; font-size: 14px;
+    margin-bottom: 10px; outline: none;
+    transition: border-color 0.2s;
+  }
+  .lobby-box input:focus { border-color: #ff4444; }
+  .lobby-box input::placeholder { color: #444; }
+  .btn {
+    width: 100%; padding: 12px;
+    background: #ff4444; border: none;
+    color: #fff; font-family: inherit; font-size: 13px;
+    letter-spacing: 2px; cursor: pointer;
+    transition: background 0.2s;
+    margin-bottom: 8px;
+  }
+  .btn:hover { background: #ff6666; }
+  .btn.secondary {
+    background: transparent; border: 1px solid #333;
+    color: #888;
+  }
+  .btn.secondary:hover { border-color: #ff4444; color: #ff4444; background: transparent; }
+  .divider { color: #333; margin: 16px 0; font-size: 11px; letter-spacing: 2px; }
+  .error-msg { color: #ff4444; font-size: 12px; margin-top: 8px; min-height: 16px; }
+  .join-section { display: none; }
+  .join-section.active { display: block; }
+
+  #game-canvas { display: block; }
+
+  #hud {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    z-index: 10;
+    display: none;
+  }
+
+  /* Crosshair */
+  #crosshair {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 20px; height: 20px;
+  }
+  #crosshair::before, #crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(255,255,255,0.8);
+  }
+  #crosshair::before { width: 2px; height: 10px; top: 5px; left: 9px; }
+  #crosshair::after  { width: 10px; height: 2px; top: 9px; left: 5px; }
+
+  /* Health bar */
+  #health-bar {
+    position: absolute; bottom: 30px; left: 30px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  #health-bar .label { font-size: 11px; letter-spacing: 2px; color: #888; }
+  #health-track {
+    width: 180px; height: 6px;
+    background: #1a1a1a; border: 1px solid #333;
+  }
+  #health-fill {
+    height: 100%; background: #44ff88;
+    transition: width 0.2s, background 0.3s;
+  }
+  #health-num {
+    font-size: 13px; font-weight: bold; color: #44ff88;
+    min-width: 34px;
+  }
+
+  /* Weapon indicator */
+  #weapon-hud {
+    position: absolute; bottom: 30px; right: 30px;
+    text-align: right;
+  }
+  #weapon-name { font-size: 16px; letter-spacing: 3px; color: #fff; }
+  #ammo-display { font-size: 11px; color: #555; letter-spacing: 2px; margin-top: 2px; }
+
+  /* Kill feed */
+  #killfeed {
+    position: absolute; top: 20px; right: 20px;
+    max-width: 300px;
+  }
+  .kill-entry {
+    background: rgba(0,0,0,0.7);
+    border-left: 2px solid #ff4444;
+    padding: 4px 10px;
+    font-size: 12px;
+    margin-bottom: 4px;
+    animation: fadeKill 3s forwards;
+    white-space: nowrap;
+  }
+  @keyframes fadeKill {
+    0% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; }
+  }
+
+  /* Scoreboard */
+  #scoreboard {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.92);
+    border: 1px solid #333;
+    padding: 24px 32px;
+    min-width: 340px;
+    display: none;
+    pointer-events: none;
+  }
+  #scoreboard h2 {
+    font-size: 12px; letter-spacing: 4px; color: #888;
+    margin-bottom: 16px; text-align: center;
+  }
+  #scoreboard table { width: 100%; border-collapse: collapse; }
+  #scoreboard th {
+    font-size: 10px; letter-spacing: 2px; color: #555;
+    text-align: left; padding-bottom: 8px;
+    border-bottom: 1px solid #1a1a1a;
+  }
+  #scoreboard td {
+    font-size: 13px; padding: 5px 0;
+    border-bottom: 1px solid #111;
+  }
+  #scoreboard .rank { color: #555; font-size: 11px; }
+  .tab-hint {
+    text-align: center; font-size: 10px; color: #444;
+    letter-spacing: 2px; margin-top: 12px;
+  }
+
+  /* Room code display */
+  #room-display {
+    position: absolute; top: 20px; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.6);
+    border: 1px solid #222;
+    padding: 4px 16px;
+    font-size: 11px; letter-spacing: 3px; color: #444;
+  }
+  #room-display span { color: #888; }
+
+  /* Death / respawn overlay */
+  #death-screen {
+    position: absolute; inset: 0;
+    background: rgba(180,0,0,0.15);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #death-screen h2 { font-size: 28px; letter-spacing: 6px; color: #ff4444; }
+  #death-screen p { font-size: 12px; letter-spacing: 3px; color: #888; }
+
+  /* Hit indicator */
+  #hit-indicator {
+    position: absolute; inset: 0;
+    border: 3px solid rgba(255,50,50,0);
+    transition: border-color 0.05s;
+    pointer-events: none;
+  }
+  #hit-indicator.flash { border-color: rgba(255,50,50,0.6); }
+
+  /* Controls hint */
+  #controls-hint {
+    position: absolute; bottom: 70px; left: 30px;
+    font-size: 10px; color: #333; letter-spacing: 1px;
+    line-height: 1.8;
+  }
+
+  /* Player count */
+  #player-count {
+    position: absolute; top: 20px; left: 20px;
+    font-size: 11px; letter-spacing: 2px; color: #444;
+  }
+  #player-count span { color: #888; }
+</style>
+</head>
+<body>
+
+<!-- LOBBY -->
+<div id="lobby">
+  <div class="lobby-box">
+    <h1>OFFICE FPS</h1>
+    <p class="sub">MULTIPLAYER ARENA SHOOTER</p>
+
+    <input type="text" id="player-name" placeholder="OYUNCU ADINIZ" maxlength="16" />
+
+    <button class="btn" onclick="showCreate()">YENİ ODA OLUŞTUR</button>
+    <div class="divider">— VEYA —</div>
+    <button class="btn secondary" onclick="showJoin()">ODA KODUNA KATIL</button>
+
+    <div class="join-section" id="join-section">
+      <br>
+      <input type="text" id="room-code-input" placeholder="ODA KODU (5 HANE)"
+        maxlength="5" oninput="this.value=this.value.toUpperCase()" />
+      <button class="btn" onclick="joinRoom()">KATIL</button>
+    </div>
+
+    <div class="error-msg" id="lobby-error"></div>
+  </div>
+</div>
+
+<!-- GAME -->
+<canvas id="game-canvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="hit-indicator"></div>
+  <div id="crosshair"></div>
+
+  <div id="health-bar">
+    <span class="label">HP</span>
+    <div id="health-track"><div id="health-fill" style="width:100%"></div></div>
+    <span id="health-num">100</span>
+  </div>
+
+  <div id="weapon-hud">
+    <div id="weapon-name">PISTOL</div>
+    <div id="ammo-display">∞ AMMO</div>
+  </div>
+
+  <div id="killfeed"></div>
+
+  <div id="room-display">ODA: <span id="room-code-display">---</span></div>
+  <div id="player-count">OYUNCULAR: <span id="player-count-num">1</span></div>
+
+  <div id="scoreboard">
+    <h2>SKOR TABLOSU</h2>
+    <table>
+      <thead><tr><th>#</th><th>OYUNCU</th><th>K</th><th>D</th><th>K/D</th></tr></thead>
+      <tbody id="score-tbody"></tbody>
+    </table>
+    <div class="tab-hint">[ TAB ] KAPAT</div>
+  </div>
+
+  <div id="death-screen">
+    <h2>ÖLDÜN</h2>
+    <p id="death-msg">3 saniye içinde yeniden doğacaksın...</p>
+  </div>
+
+  <div id="controls-hint">
+    WASD: HAREKET &nbsp; FARE: BAKIŞ &nbsp; LMB: ATEŞ<br>
+    TAB: SKOR &nbsp; SHIFT: SPRINT
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// =============================================
+//  LOBBY
+// =============================================
+let socket, myId, myColor, myName;
+let health = 100, isDead = false;
+let scores = [];
+
+function showCreate() {
+  document.getElementById('join-section').classList.remove('active');
+  createRoom();
+}
+function showJoin() {
+  document.getElementById('join-section').classList.toggle('active');
+}
+function getPlayerName() {
+  return document.getElementById('player-name').value.trim() || 'Player';
+}
+function setLobbyError(msg) {
+  document.getElementById('lobby-error').textContent = msg;
+}
+
+function createRoom() {
+  if (!socket) initSocket();
+  myName = getPlayerName();
+  socket.emit('createRoom', { playerName: myName });
+}
+function joinRoom() {
+  const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+  if (code.length < 4) { setLobbyError('Geçerli bir oda kodu girin.'); return; }
+  if (!socket) initSocket();
+  myName = getPlayerName();
+  socket.emit('joinRoom', { roomCode: code, playerName: myName });
+}
+
+function initSocket() {
+  socket = io();
+
+  socket.on('roomCreated', ({ roomCode, playerId, players, yourData }) => {
+    myId = playerId;
+    myColor = yourData.color;
+    startGame(roomCode, players, yourData);
+  });
+
+  socket.on('roomJoined', ({ roomCode, playerId, players, yourData }) => {
+    myId = playerId;
+    myColor = yourData.color;
+    startGame(roomCode, players, yourData);
+  });
+
+  socket.on('error', ({ message }) => setLobbyError(message));
+
+  socket.on('playerJoined', ({ player }) => {
+    spawnRemotePlayer(player);
+    updatePlayerCount();
+  });
+  socket.on('playerLeft', ({ id }) => {
+    removeRemotePlayer(id);
+    updatePlayerCount();
+  });
+  socket.on('playerMoved', (data) => updateRemotePlayer(data));
+  socket.on('playerShot', (data) => { if (data.shooterId !== myId) showRemoteBullet(data); });
+
+  socket.on('playerHit', ({ targetId, damage, health: h }) => {
+    if (targetId === myId) {
+      health = h;
+      updateHealthHUD();
+      flashHitIndicator();
+    }
+  });
+
+  socket.on('playerDied', ({ deadId, killerId, killerName, deadName, scores: s }) => {
+    scores = s;
+    updateScoreboard();
+    addKillFeed(killerName, deadName);
+    if (deadId === myId) showDeathScreen();
+    if (deadId !== myId && remotePlayers[deadId]) {
+      remotePlayers[deadId].visible = false;
+    }
+  });
+
+  socket.on('playerRespawned', ({ id, x, y, z, health: h }) => {
+    if (id === myId) {
+      health = h;
+      isDead = false;
+      document.getElementById('death-screen').style.display = 'none';
+      camera.position.set(x, 1.6, z);
+      updateHealthHUD();
+    } else if (remotePlayers[id]) {
+      remotePlayers[id].position.set(x, 0.9, z);
+      remotePlayers[id].visible = true;
+    }
+  });
+}
+
+// =============================================
+//  THREE.JS GAME ENGINE
+// =============================================
+let scene, camera, renderer;
+let remotePlayers = {};
+let bullets = [];
+let moveState = { forward: false, backward: false, left: false, right: false, sprint: false };
+let yaw = 0, pitch = 0;
+let isPointerLocked = false;
+let roomCode = '';
+let lastShot = 0;
+const SHOOT_COOLDOWN = 200;
+let prevTime = performance.now();
+let velocity = new THREE.Vector3();
+
+function startGame(code, allPlayers, myData) {
+  roomCode = code;
+  document.getElementById('lobby').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('room-code-display').textContent = code;
+
+  initThree();
+  buildMap();
+
+  // Spawn self
+  camera.position.set(myData.x, 1.6, myData.z);
+  yaw = myData.rotY || 0;
+
+  // Spawn all others
+  for (const [id, p] of Object.entries(allPlayers)) {
+    if (id !== myId) spawnRemotePlayer(p);
+  }
+  updatePlayerCount();
+  updateHealthHUD();
+
+  // Start pointer lock on click
+  renderer.domElement.addEventListener('click', () => {
+    renderer.domElement.requestPointerLock();
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    isPointerLocked = document.pointerLockElement === renderer.domElement;
+  });
+
+  animate();
+}
+
+function initThree() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1a1a2e);
+  scene.fog = new THREE.Fog(0x1a1a2e, 20, 60);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 200);
+  camera.position.set(0, 1.6, 0);
+
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('game-canvas'), antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  // Lighting
+  const ambient = new THREE.AmbientLight(0x334466, 0.8);
+  scene.add(ambient);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+  dirLight.position.set(5, 10, 5);
+  dirLight.castShadow = true;
+  scene.add(dirLight);
+
+  // Point lights for atmosphere
+  const lights = [
+    { pos: [0, 3, 0], color: 0x4444ff, intensity: 1.5 },
+    { pos: [-10, 3, -10], color: 0xff4444, intensity: 1.0 },
+    { pos: [10, 3, 10], color: 0x44ffaa, intensity: 1.0 },
+  ];
+  lights.forEach(l => {
+    const pl = new THREE.PointLight(l.color, l.intensity, 15);
+    pl.position.set(...l.pos);
+    scene.add(pl);
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+function buildMap() {
+  // Floor
+  const floorGeo = new THREE.PlaneGeometry(50, 50);
+  const floorMat = new THREE.MeshLambertMaterial({ color: 0x1a1a28 });
+  const floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // Floor grid lines
+  const gridHelper = new THREE.GridHelper(50, 50, 0x222233, 0x222233);
+  scene.add(gridHelper);
+
+  // Ceiling
+  const ceilGeo = new THREE.PlaneGeometry(50, 50);
+  const ceilMat = new THREE.MeshLambertMaterial({ color: 0x111122 });
+  const ceil = new THREE.Mesh(ceilGeo, ceilMat);
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.y = 4;
+  scene.add(ceil);
+
+  // Outer walls
+  buildWall(0, 2, -25, 50, 4, 1, 0x1e2030);   // north
+  buildWall(0, 2, 25, 50, 4, 1, 0x1e2030);    // south
+  buildWall(-25, 2, 0, 1, 4, 50, 0x1e2030);   // west
+  buildWall(25, 2, 0, 1, 4, 50, 0x1e2030);    // east
+
+  // Interior walls / corridors
+  const wallDefs = [
+    // Center cross walls with gaps
+    [-10, 2, 0, 10, 4, 1],
+    [10, 2, 0, 10, 4, 1],
+    [0, 2, -10, 1, 4, 10],
+    [0, 2, 10, 1, 4, 10],
+    // Corner barriers
+    [-15, 2, -15, 8, 4, 1],
+    [-15, 2, -12, 1, 4, 6],
+    [15, 2, -15, 8, 4, 1],
+    [15, 2, -12, 1, 4, 6],
+    [-15, 2, 15, 8, 4, 1],
+    [-15, 2, 12, 1, 4, 6],
+    [15, 2, 15, 8, 4, 1],
+    [15, 2, 12, 1, 4, 6],
+    // Pillars
+    [-6, 2, -6, 1.5, 4, 1.5],
+    [6, 2, -6, 1.5, 4, 1.5],
+    [-6, 2, 6, 1.5, 4, 1.5],
+    [6, 2, 6, 1.5, 4, 1.5],
+    // Cover crates
+    [-18, 1, 0, 2, 2, 2],
+    [18, 1, 0, 2, 2, 2],
+    [0, 1, -18, 2, 2, 2],
+    [0, 1, 18, 2, 2, 2],
+  ];
+
+  wallDefs.forEach(([x, y, z, w, h, d]) => {
+    const color = (h === 2) ? 0x2a3050 : 0x1a2040;
+    buildWall(x, y, z, w, h, d, color, true);
+  });
+}
+
+function buildWall(x, y, z, w, h, d, color = 0x1e2030, castShadow = false) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = new THREE.MeshLambertMaterial({ color });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  mesh.userData.isWall = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+// Wall collision objects for raycasting
+function getWallMeshes() {
+  return scene.children.filter(c => c.userData && c.userData.isWall);
+}
+
+function spawnRemotePlayer(p) {
+  const group = new THREE.Group();
+
+  // Body
+  const bodyGeo = new THREE.BoxGeometry(0.6, 1.2, 0.4);
+  const bodyMat = new THREE.MeshLambertMaterial({ color: p.color || '#4488ff' });
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.y = 0.6;
+  group.add(body);
+
+  // Head
+  const headGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+  const headMat = new THREE.MeshLambertMaterial({ color: p.color || '#4488ff' });
+  const head = new THREE.Mesh(headGeo, headMat);
+  head.position.y = 1.5;
+  group.add(head);
+
+  // Name tag (simple sprite via canvas)
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = p.color || '#4488ff';
+  ctx.font = 'bold 28px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(p.name || 'Player', 128, 40);
+  const tex = new THREE.CanvasTexture(canvas);
+  const spriteMat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+  const sprite = new THREE.Sprite(spriteMat);
+  sprite.scale.set(1.5, 0.4, 1);
+  sprite.position.y = 2.1;
+  group.add(sprite);
+
+  group.position.set(p.x, 0, p.z);
+  group.userData.playerId = p.id;
+  scene.add(group);
+  remotePlayers[p.id] = group;
+}
+
+function removeRemotePlayer(id) {
+  if (remotePlayers[id]) {
+    scene.remove(remotePlayers[id]);
+    delete remotePlayers[id];
+  }
+}
+
+function updateRemotePlayer(data) {
+  const p = remotePlayers[data.id];
+  if (!p) return;
+  p.position.set(data.x, 0, data.z);
+  p.rotation.y = data.rotY;
+}
+
+// =============================================
+//  SHOOTING
+// =============================================
+function createBulletVisual(origin, direction) {
+  const geo = new THREE.CylinderGeometry(0.02, 0.02, 0.4);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffff88 });
+  const b = new THREE.Mesh(geo, mat);
+
+  b.position.copy(origin);
+  const dir = direction.clone().normalize();
+  b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+
+  b.userData.velocity = dir.clone().multiplyScalar(0.8);
+  b.userData.life = 40;
+  scene.add(b);
+  bullets.push(b);
+}
+
+function shoot() {
+  if (isDead) return;
+  const now = performance.now();
+  if (now - lastShot < SHOOT_COOLDOWN) return;
+  lastShot = now;
+
+  // Muzzle flash effect
+  const origin = camera.position.clone();
+  const direction = new THREE.Vector3();
+  camera.getWorldDirection(direction);
+
+  socket.emit('shoot', {
+    origin: { x: origin.x, y: origin.y, z: origin.z },
+    direction: { x: direction.x, y: direction.y, z: direction.z }
+  });
+
+  createBulletVisual(origin.clone().add(direction.clone().multiplyScalar(0.5)), direction);
+
+  // Raycast hit detection
+  const raycaster = new THREE.Raycaster(origin, direction.normalize(), 0, 60);
+  
+  // Check player hits
+  for (const [id, group] of Object.entries(remotePlayers)) {
+    if (!group.visible) continue;
+    const intersects = raycaster.intersectObjects(group.children, true);
+    if (intersects.length > 0) {
+      socket.emit('hit', { targetId: id, damage: 25 });
+      showHitMarker();
+      break;
+    }
+  }
+}
+
+function showRemoteBullet(data) {
+  const origin = new THREE.Vector3(data.origin.x, data.origin.y, data.origin.z);
+  const direction = new THREE.Vector3(data.direction.x, data.direction.y, data.direction.z);
+  createBulletVisual(origin, direction);
+}
+
+// Hit marker (crosshair flash)
+function showHitMarker() {
+  const ch = document.getElementById('crosshair');
+  ch.style.filter = 'brightness(3) hue-rotate(0deg)';
+  setTimeout(() => ch.style.filter = '', 120);
+}
+
+// =============================================
+//  INPUT
+// =============================================
+document.addEventListener('keydown', (e) => {
+  switch(e.code) {
+    case 'KeyW': case 'ArrowUp': moveState.forward = true; break;
+    case 'KeyS': case 'ArrowDown': moveState.backward = true; break;
+    case 'KeyA': case 'ArrowLeft': moveState.left = true; break;
+    case 'KeyD': case 'ArrowRight': moveState.right = true; break;
+    case 'ShiftLeft': moveState.sprint = true; break;
+    case 'Tab':
+      e.preventDefault();
+      document.getElementById('scoreboard').style.display = 'block';
+      break;
+  }
+});
+document.addEventListener('keyup', (e) => {
+  switch(e.code) {
+    case 'KeyW': case 'ArrowUp': moveState.forward = false; break;
+    case 'KeyS': case 'ArrowDown': moveState.backward = false; break;
+    case 'KeyA': case 'ArrowLeft': moveState.left = false; break;
+    case 'KeyD': case 'ArrowRight': moveState.right = false; break;
+    case 'ShiftLeft': moveState.sprint = false; break;
+    case 'Tab':
+      document.getElementById('scoreboard').style.display = 'none';
+      break;
+  }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!isPointerLocked) return;
+  const sens = 0.0018;
+  yaw -= e.movementX * sens;
+  pitch -= e.movementY * sens;
+  pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+});
+
+document.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && isPointerLocked) shoot();
+});
+
+// =============================================
+//  GAME LOOP
+// =============================================
+const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const now = performance.now();
+  const delta = Math.min((now - prevTime) / 1000, 0.1);
+  prevTime = now;
+
+  if (!isDead && isPointerLocked) {
+    euler.set(pitch, yaw, 0);
+    camera.quaternion.setFromEuler(euler);
+
+    const speed = moveState.sprint ? 10 : 6;
+    const moveDir = new THREE.Vector3();
+
+    if (moveState.forward)  moveDir.z -= 1;
+    if (moveState.backward) moveDir.z += 1;
+    if (moveState.left)     moveDir.x -= 1;
+    if (moveState.right)    moveDir.x += 1;
+
+    if (moveDir.length() > 0) {
+      moveDir.normalize();
+      moveDir.applyEuler(new THREE.Euler(0, yaw, 0));
+
+      const newPos = camera.position.clone();
+      newPos.x += moveDir.x * speed * delta;
+      newPos.z += moveDir.z * speed * delta;
+
+      // Simple boundary check
+      newPos.x = Math.max(-24, Math.min(24, newPos.x));
+      newPos.z = Math.max(-24, Math.min(24, newPos.z));
+      camera.position.copy(newPos);
+    }
+
+    // Send position
+    socket && socket.emit('playerMove', {
+      x: camera.position.x, y: camera.position.y, z: camera.position.z,
+      rotY: yaw, pitch
+    });
+  }
+
+  // Update bullets
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.position.add(b.userData.velocity);
+    b.userData.life--;
+    if (b.userData.life <= 0) {
+      scene.remove(b);
+      bullets.splice(i, 1);
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+// =============================================
+//  HUD HELPERS
+// =============================================
+function updateHealthHUD() {
+  const fill = document.getElementById('health-fill');
+  const num = document.getElementById('health-num');
+  const pct = Math.max(0, health);
+  fill.style.width = pct + '%';
+  fill.style.background = pct > 60 ? '#44ff88' : pct > 30 ? '#ffaa44' : '#ff4444';
+  num.style.color = pct > 60 ? '#44ff88' : pct > 30 ? '#ffaa44' : '#ff4444';
+  num.textContent = Math.ceil(pct);
+}
+
+function flashHitIndicator() {
+  const el = document.getElementById('hit-indicator');
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 120);
+}
+
+function showDeathScreen() {
+  isDead = true;
+  document.getElementById('death-screen').style.display = 'flex';
+  let t = 3;
+  const interval = setInterval(() => {
+    t--;
+    document.getElementById('death-msg').textContent = t > 0
+      ? `${t} saniye içinde yeniden doğacaksın...`
+      : 'Yeniden doğuyor...';
+    if (t <= 0) clearInterval(interval);
+  }, 1000);
+}
+
+function addKillFeed(killerName, deadName) {
+  const kf = document.getElementById('killfeed');
+  const el = document.createElement('div');
+  el.className = 'kill-entry';
+  el.textContent = `${killerName} → ${deadName}`;
+  kf.prepend(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function updateScoreboard() {
+  const tbody = document.getElementById('score-tbody');
+  tbody.innerHTML = '';
+  scores.forEach((s, i) => {
+    const kd = s.deaths === 0 ? s.kills : (s.kills / s.deaths).toFixed(1);
+    const isMe = s.id === myId;
+    tbody.innerHTML += `
+      <tr style="${isMe ? 'color:#fff' : 'color:#888'}">
+        <td class="rank">${i + 1}</td>
+        <td><span style="color:${s.color}">■</span> ${s.name}${isMe ? ' (sen)' : ''}</td>
+        <td>${s.kills}</td>
+        <td>${s.deaths}</td>
+        <td>${kd}</td>
+      </tr>`;
+  });
+}
+
+function updatePlayerCount() {
+  const count = Object.keys(remotePlayers).length + 1;
+  document.getElementById('player-count-num').textContent = count;
+}
+</script>
+</body>
+</html>
